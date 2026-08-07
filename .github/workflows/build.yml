@@ -109,6 +109,11 @@ jobs:
           mkdir /opt/bin
           ln -s /usr/bin/node /opt/bin/node
 
+      - name: Install Git
+        if: matrix.container == 'alpine.edge'
+        run: |
+          apk add git
+
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -120,6 +125,7 @@ jobs:
         with:
           operating_system: ${{ matrix.vm_os }}
           version: ${{ matrix.vm_version }}
+          environment_variables: SOURCE_DATE_EPOCH
 
       - name: Set up D (Linux)
         if: matrix.container == 'alpine:edge'
@@ -141,9 +147,16 @@ jobs:
         with:
           compiler: ${{ matrix.compiler }}
 
+      - name: Set reproducible timestamp
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        shell: sh
+        run: |
+          COMMIT_DATE=$(date -d "${{ github.event.head_commit.timestamp }}" +%s)
+          echo "SOURCE_DATE_EPOCH=$COMMIT_DATE" >> $GITHUB_ENV
+
       - name: Build (BSD)
         if: startsWith(matrix.os, 'freebsd') || startsWith(matrix.os, 'openbsd')
-        shell: cpa.sh {0}
+        shell: cpa.sh {0} --environment-variables SOURCE_DATE_EPOCH
         run: |
           dub build -v -b release-static
           dub test
