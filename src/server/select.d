@@ -65,31 +65,35 @@ version (epoll) final class EpollSelector : Selector
 
     override void register(socket_t fd, SelectEvent events)
     {
-        const is_registered = fd in fd_events;
-        if (is_registered && (fd_events[fd] & events) == events)
+        auto fd_event = fd in fd_events;
+        if (fd_event !is null && (*fd_event & events) == events)
             return;
 
         auto event = create_epoll_event(fd, events);
         auto op = EPOLL_CTL_MOD;
 
-        if (!is_registered) {
+        if (fd_event is null) {
             op = EPOLL_CTL_ADD;
             max_events++;
             if (epoll_events.length < max_events)
                 epoll_events.length = max_events;
+            fd_events[fd] = events;
+        }
+        else {
+            *fd_event |= events;
         }
 
-        fd_events[fd] |= events;
         control(op, fd, event);
     }
 
     override void unregister(socket_t fd, SelectEvent events)
     {
-        if (fd !in fd_events || (fd_events[fd] & events) == 0)
+        auto fd_event = fd in fd_events;
+        if (fd_event is null || (*fd_event & events) == 0)
             return;
 
-        fd_events[fd] &= ~events;
-        const remaining_events = fd_events[fd];
+        *fd_event &= ~events;
+        const remaining_events = *fd_event;
         auto event = create_epoll_event(fd, remaining_events);
 
         if (remaining_events == 0) {
@@ -184,7 +188,8 @@ version (kqueue) final class KqueueSelector : Selector
 
     override void register(socket_t fd, SelectEvent events)
     {
-        if (fd in fd_events && (fd_events[fd] & events) == events)
+        auto fd_event = fd in fd_events;
+        if (fd_event !is null && (*fd_event & events) == events)
             return;
 
         kevent_t[2] changes;
@@ -200,20 +205,25 @@ version (kqueue) final class KqueueSelector : Selector
         if (kevents.length < max_events)
             kevents.length = max_events;
 
-        fd_events[fd] |= events;
+        if (fd_event !is null)
+            *fd_event |= events;
+        else
+            fd_events[fd] = events;
+
         control(changes[0 .. num_changes]);
     }
 
     override void unregister(socket_t fd, SelectEvent events)
     {
-        if (fd !in fd_events)
+        auto fd_event = fd in fd_events;
+        if (fd_event is null)
             return;
 
-        const deleted_events = fd_events[fd] & events;
+        const deleted_events = *fd_event & events;
         if (deleted_events == 0)
             return;
 
-        fd_events[fd] &= ~deleted_events;
+        *fd_event &= ~deleted_events;
         kevent_t[2] changes;
         size_t num_changes;
 
@@ -296,30 +306,32 @@ final class PollSelector : Selector
 
     override void register(socket_t fd, SelectEvent events)
     {
-        const is_registered = fd in fd_events;
-        if (is_registered && (fd_events[fd] & events) == events)
+        auto fd_event = fd in fd_events;
+        if (fd_event !is null && (*fd_event & events) == events)
             return;
 
         const pfd = create_pollfd(fd, events);
 
-        if (is_registered) {
+        if (fd_event !is null) {
             const idx = fd_idxs[fd];
             pollfds[idx] = pfd;
+            *fd_event |= events;
         }
         else {
             fd_idxs[fd] = pollfds.length;
             pollfds ~= pfd;
+            fd_events[fd] = events;
         }
-        fd_events[fd] |= events;
     }
 
     override void unregister(socket_t fd, SelectEvent events)
     {
-        if (fd !in fd_events || (fd_events[fd] & events) == 0)
+        auto fd_event = fd in fd_events;
+        if (fd_event is null || (*fd_event & events) == 0)
             return;
 
-        fd_events[fd] &= ~events;
-        const remaining_events = fd_events[fd];
+        *fd_event &= ~events;
+        const remaining_events = *fd_event;
         const idx = fd_idxs[fd];
 
         if (remaining_events == 0) {
