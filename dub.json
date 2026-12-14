@@ -7,14 +7,12 @@
     "buildTypes": {
         "release": {
             "buildOptions": ["releaseMode", "optimize", "inline"],
-            "dflags-gdc": ["-flto"],
             "dflags-ldc": ["-flto=full"]
         },
         "release-static": {
             "buildOptions": ["releaseMode", "optimize", "inline"],
             "dflags-linux-gdc": ["-static"],
             "dflags-linux-ldc": ["-static"],
-            "dflags-gdc": ["-flto"],
             "dflags-ldc": ["-flto=full"]
         },
         "profile-build": {
